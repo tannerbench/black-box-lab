@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>ブラックボックス・ラボ | 関数当てタイムアタック</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #1c1e22;
+    --bg-panel: #24272c;
+    --bg-panel-alt: #2b2e34;
+    --grid-line: rgba(237,233,224,0.045);
+    --hairline: rgba(237,233,224,0.10);
+    --brass: #c9a227;
+    --brass-soft: rgba(201,162,39,0.35);
+    --amber: #ffb020;
+    --teal: #4fbf8b;
+    --rust: #e2543d;
+    --text: #ede9e0;
+    --text-dim: #9a9da3;
+    --font-display: 'Zen Kaku Gothic New', 'Hiragino Sans', sans-serif;
+    --font-mono: 'JetBrains Mono', 'SF Mono', monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      repeating-linear-gradient(0deg, var(--grid-line) 0 1px, transparent 1px 28px),
+      repeating-linear-gradient(90deg, var(--grid-line) 0 1px, transparent 1px 28px),
+      var(--bg);
+    color:var(--text);
+    font-family:var(--font-display);
+    min-height:100vh;
+    display:flex;
+    justify-content:center;
+    padding:20px 14px 40px;
+  }
+  .app{
+    width:100%;
+    max-width:520px;
+  }
+  .brandbar{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    margin-bottom:14px;
+    padding:0 2px;
+  }
+  .brandbar .mark{
+    font-family:var(--font-mono);
+    font-size:12px;
+    letter-spacing:0.14em;
+    color:var(--brass);
+    text-transform:uppercase;
+  }
+  .brandbar .sub{
+    font-size:11px;
+    color:var(--text-dim);
+    font-family:var(--font-mono);
+  }
+  .panel{
+    background:var(--bg-panel);
+    border:1px solid var(--hairline);
+    border-radius:14px;
+    padding:22px;
+    position:relative;
+    overflow:hidden;
+  }
+  .panel::before{
+    content:"";
+    position:absolute; inset:0 0 auto 0; height:3px;
+    background:linear-gradient(90deg, var(--brass) 0%, transparent 8%, transparent 92%, var(--brass) 100%);
+    opacity:0.6;
+  }
+  .screen{display:none;}
+  .screen.active{display:block;}
+
+  /* ---------- Start screen ---------- */
+  h1.title{
+    font-size:32px;
+    font-weight:900;
+    letter-spacing:0.02em;
+    margin:4px 0 12px;
+    line-height:1.2;
+    color:var(--amber);
+  }
+  .desc{
+    color:var(--text-dim);
+    font-size:14.5px;
+    line-height:1.75;
+    margin:0 0 18px;
+  }
+  .rule-list{
+    list-style:none;
+    margin:0 0 22px;
+    padding:0;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+  .rule-list li{
+    display:flex;
+    gap:12px;
+    align-items:flex-start;
+    font-size:13.5px;
+    color:var(--text);
+    line-height:1.6;
+  }
+  .rule-list .num{
+    font-family:var(--font-mono);
+    color:var(--brass);
+    font-weight:700;
+    font-size:12px;
+    border:1px solid var(--brass-soft);
+    border-radius:5px;
+    padding:1px 6px;
+    flex-shrink:0;
+    margin-top:1px;
+  }
+  .stat-row{
+    display:flex;
+    gap:10px;
+    margin-bottom:20px;
+  }
+  .stat-box{
+    flex:1;
+    background:var(--bg-panel-alt);
+    border:1px solid var(--hairline);
+    border-radius:10px;
+    padding:12px 14px;
+  }
+  .stat-box .label{
+    font-family:var(--font-mono);
+    font-size:10px;
+    color:var(--text-dim);
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+  }
+  .stat-box .value{
+    font-family:var(--font-mono);
+    font-size:22px;
+    font-weight:700;
+    color:var(--amber);
+    margin-top:2px;
+  }
+  .btn{
+    font-family:var(--font-display);
+    font-weight:700;
+    font-size:15px;
+    border:none;
+    border-radius:10px;
+    padding:14px 18px;
+    cursor:pointer;
+    transition:transform 0.12s ease, filter 0.12s ease;
+  }
+  .btn:active{transform:scale(0.97);}
+  .btn-primary{
+    width:100%;
+    background:var(--amber);
+    color:#20211f;
+    box-shadow:0 6px 0 #9c6c10, 0 8px 16px rgba(0,0,0,0.35);
+  }
+  .btn-primary:hover{filter:brightness(1.06);}
+  .btn-ghost{
+    background:transparent;
+    color:var(--text-dim);
+    border:1px solid var(--hairline);
+    font-size:13px;
+    font-weight:500;
+    padding:10px 16px;
+  }
+  /* ---------- Game screen ---------- */
+  .topbar{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:18px;
+  }
+  .metric{text-align:center; position:relative;}
+  .metric .m-label{
+    font-family:var(--font-mono);
+    font-size:10px;
+    letter-spacing:0.1em;
+    color:var(--text-dim);
+    text-transform:uppercase;
+  }
+  .metric .m-value{
+    font-family:var(--font-mono);
+    font-size:30px;
+    font-weight:800;
+    line-height:1.1;
+  }
+  #timeValue{color:var(--rust);}
+  #timeValue.low{animation:blinkTime 0.6s infinite;}
+  @keyframes blinkTime{50%{opacity:0.35;}}
+  #scoreValue{color:var(--teal);}
+  .combo-tag{
+    font-family:var(--font-mono);
+    font-size:11px;
+    color:var(--brass);
+    text-align:center;
+    height:14px;
+    margin-top:2px;
+  }
+  .time-pop{
+    position:absolute;
+    left:50%;
+    top:-6px;
+    transform:translateX(-50%);
+    font-family:var(--font-mono);
+    font-weight:800;
+    font-size:16px;
+    pointer-events:none;
+    white-space:nowrap;
+    animation:timePopFloat 0.9s ease-out forwards;
+  }
+  .time-pop.positive{color:var(--teal); text-shadow:0 0 10px rgba(79,191,139,0.5);}
+  .time-pop.negative{color:var(--rust); text-shadow:0 0 10px rgba(226,84,61,0.5);}
+  .score-pop{
+    position:absolute;
+    left:50%;
+    top:-6px;
+    transform:translateX(-50%);
+    font-family:var(--font-mono);
+    font-weight:800;
+    font-size:16px;
+    color:var(--amber);
+    text-shadow:0 0 10px rgba(255,176,32,0.55);
+    pointer-events:none;
+    white-space:nowrap;
+    animation:timePopFloat 0.9s ease-out forwards;
+  }
+  @media (prefers-reduced-motion: reduce){
+    .score-pop{animation:none !important; opacity:0;}
+  }
+  @keyframes timePopFloat{
+    0%{opacity:0; transform:translateX(-50%) translateY(0) scale(0.8);}
+    15%{opacity:1; transform:translateX(-50%) translateY(-6px) scale(1.05);}
+    100%{opacity:0; transform:translateX(-50%) translateY(-34px) scale(1);}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .time-pop{animation:none !important; opacity:0;}
+  }
+
+  .conveyor-stage{
+    position:relative;
+    height:150px;
+    margin:6px 0 20px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  .track{
+    position:absolute;
+    top:50%;
+    height:2px;
+    width:38%;
+    background:repeating-linear-gradient(90deg, var(--hairline) 0 8px, transparent 8px 16px);
+    transform:translateY(-50%);
+  }
+  .track-left{left:0;}
+  .track-right{right:0;}
+  .hazard-strip{
+    position:absolute;
+    bottom:8px;
+    left:50%;
+    transform:translateX(-50%);
+    width:96px;
+    height:6px;
+    border-radius:3px;
+    background:repeating-linear-gradient(45deg, var(--brass) 0 6px, #1a1b1e 6px 12px);
+    opacity:0.55;
+  }
+  .box-wrap{
+    position:relative;
+    width:128px;
+    height:118px;
+    z-index:2;
+  }
+  .box-wrap svg{width:100%; height:100%; display:block;}
+  #needle{
+    transform-origin:110px 70px;
+    transition:transform 0.35s cubic-bezier(.34,1.56,.64,1);
+  }
+  #statusLight{
+    transition:fill 0.25s ease, opacity 0.25s ease;
+  }
+  #scrambleText{
+    font-family:var(--font-mono);
+    font-size:13px;
+    fill:var(--amber);
+  }
+  .box-wrap.processing #statusLight{fill:var(--amber);}
+  .box-wrap.idle #statusLight{fill:#4a3d1a; opacity:0.6;}
+  .box-wrap.done #statusLight{fill:var(--teal);}
+
+  .capsule{
+    position:absolute;
+    top:50%;
+    font-family:var(--font-mono);
+    font-weight:700;
+    font-size:16px;
+    padding:7px 12px;
+    border-radius:8px;
+    white-space:nowrap;
+    opacity:0;
+    z-index:3;
+    pointer-events:none;
+    transition:transform 0.38s ease, opacity 0.32s ease;
+  }
+  .capsule-x{
+    left:50%;
+    background:var(--bg-panel-alt);
+    border:1px solid var(--brass-soft);
+    color:var(--text);
+    transform:translate(-50%,-50%) translateX(-168px);
+  }
+  .capsule-x.enter{
+    opacity:1;
+    transform:translate(-50%,-50%) translateX(-78px);
+  }
+  .capsule-y{
+    left:50%;
+    background:rgba(79,191,139,0.14);
+    border:1px solid var(--teal);
+    color:var(--teal);
+    transform:translate(-50%,-50%) translateX(78px);
+  }
+  .capsule-y.exit{
+    opacity:1;
+    transform:translate(-50%,-50%) translateX(168px);
+  }
+
+  .prompt-line{
+    text-align:center;
+    font-size:13.5px;
+    color:var(--text-dim);
+    font-family:var(--font-mono);
+    margin-bottom:14px;
+    min-height:18px;
+  }
+  .prompt-line.ready{color:var(--amber);}
+
+  .choices{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:10px;
+    opacity:0;
+    transform:translateY(10px);
+    transition:opacity 0.35s ease, transform 0.35s ease;
+    pointer-events:none;
+  }
+  .choices.reveal{opacity:1; transform:translateY(0); pointer-events:auto;}
+  .choice-btn{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    background:var(--bg-panel-alt);
+    border:1px solid var(--hairline);
+    border-radius:10px;
+    padding:12px 10px;
+    cursor:pointer;
+    text-align:left;
+    transition:border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+  }
+  .choice-btn:active{transform:scale(0.97);}
+  .choice-btn .badge{
+    font-family:var(--font-mono);
+    font-size:11px;
+    font-weight:800;
+    color:var(--brass);
+    border:1px solid var(--brass-soft);
+    border-radius:5px;
+    padding:2px 6px;
+    flex-shrink:0;
+  }
+  .choice-btn .formula{
+    font-family:var(--font-mono);
+    font-size:13.5px;
+    color:var(--text);
+  }
+  .choice-btn:hover{border-color:var(--brass-soft);}
+  .choice-btn.correct{background:rgba(79,191,139,0.18); border-color:var(--teal);}
+  .choice-btn.wrong{background:rgba(226,84,61,0.18); border-color:var(--rust);}
+  .choice-btn.disabled-look{opacity:0.55;}
+
+  .flash-overlay{
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    opacity:0;
+    z-index:50;
+    transition:opacity 0.4s ease;
+  }
+  .flash-overlay.show-correct{opacity:1; background:radial-gradient(circle at 50% 40%, rgba(79,191,139,0.20), transparent 70%);}
+  .flash-overlay.show-wrong{opacity:1; background:radial-gradient(circle at 50% 40%, rgba(226,84,61,0.20), transparent 70%);}
+
+  /* ---------- End screen ---------- */
+  .end-score{
+    text-align:center;
+    margin:6px 0 18px;
+  }
+  .end-score .es-label{
+    font-family:var(--font-mono);
+    font-size:11px;
+    letter-spacing:0.12em;
+    color:var(--text-dim);
+    text-transform:uppercase;
+  }
+  .end-score .es-value{
+    font-family:var(--font-mono);
+    font-size:52px;
+    font-weight:800;
+    color:var(--amber);
+    line-height:1.15;
+  }
+  .es-best{
+    font-family:var(--font-mono);
+    font-size:12.5px;
+    color:var(--teal);
+    min-height:16px;
+  }
+  .end-actions{
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+    margin-top:6px;
+  }
+
+  .footnote{
+    text-align:center;
+    font-size:11px;
+    color:var(--text-dim);
+    margin-top:16px;
+    font-family:var(--font-mono);
+  }
+
+  @media (max-width:380px){
+    .choices{grid-template-columns:1fr;}
+    .metric .m-value{font-size:24px;}
+    h1.title{font-size:26px;}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .capsule, #needle, #statusLight, .choices, .btn, .choice-btn{transition:none !important;}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="brandbar">
+    <span class="mark">Black Box Lab</span>
+    <span class="sub">FUNCTION IDENTIFICATION UNIT</span>
+  </div>
+
+  <!-- START SCREEN -->
+  <div class="panel screen active" id="screen-start">
+    <h1 class="title">BLACK BOX LAB</h1>
+    <p class="desc">数字が箱を通ると、変換された数字になって出てくる。中身の関数を4択で当てよう。素早く正解するほど得点アップ、ミスするとタイム減少。序盤はやさしく、進むほど難しくなる。</p>
+    <div class="stat-row">
+      <div class="stat-box">
+        <div class="label">自己ベスト</div>
+        <div class="value" id="bestScoreDisplay">--</div>
+      </div>
+      <div class="stat-box">
+        <div class="label">制限時間</div>
+        <div class="value">60<span style="font-size:13px;color:var(--text-dim);"> 秒</span></div>
+      </div>
+    </div>
+    <button class="btn btn-primary" id="startBtn">スタート</button>
+  </div>
+
+  <!-- GAME SCREEN -->
+  <div class="panel screen" id="screen-game">
+    <div class="topbar">
+      <div class="metric" id="timeMetric">
+        <div class="m-label">Time</div>
+        <div class="m-value" id="timeValue">60</div>
+      </div>
+      <div class="metric" id="scoreMetric">
+        <div class="m-label">Score</div>
+        <div class="m-value" id="scoreValue">0</div>
+        <div class="combo-tag" id="comboTag"></div>
+      </div>
+    </div>
+
+    <div class="conveyor-stage">
+      <div class="track track-left"></div>
+      <div class="track track-right"></div>
+      <div class="capsule capsule-x" id="xCapsule">x = 0</div>
+      <div class="box-wrap idle" id="boxWrap">
+        <svg viewBox="0 0 220 160">
+          <rect x="46" y="18" width="128" height="112" rx="10" fill="#2a2d33" stroke="#c9a227" stroke-width="2"/>
+          <circle cx="52" cy="24" r="3.5" fill="#c9a227"/>
+          <circle cx="168" cy="24" r="3.5" fill="#c9a227"/>
+          <circle cx="52" cy="124" r="3.5" fill="#c9a227"/>
+          <circle cx="168" cy="124" r="3.5" fill="#c9a227"/>
+          <rect x="70" y="26" width="80" height="16" rx="3" fill="#1f2124" stroke="#8a7220" stroke-width="1"/>
+          <text x="110" y="38" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#8a7220" letter-spacing="1">MODEL: ???</text>
+          <rect x="70" y="96" width="80" height="24" rx="4" fill="#15171a" stroke="#3a3d43" stroke-width="1"/>
+          <text id="scrambleText" x="110" y="112" text-anchor="middle">----</text>
+          <circle cx="110" cy="70" r="26" fill="#1f2124" stroke="#3a3d43" stroke-width="2"/>
+          <line x1="86" y1="70" x2="90" y2="70" stroke="#5a5d63" stroke-width="1.5"/>
+          <line x1="134" y1="70" x2="130" y2="70" stroke="#5a5d63" stroke-width="1.5"/>
+          <line x1="110" y1="46" x2="110" y2="50" stroke="#5a5d63" stroke-width="1.5"/>
+          <line x1="110" y1="70" x2="90" y2="55" id="needle" stroke="#e2543d" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="110" cy="70" r="3.5" fill="#c9a227"/>
+          <circle id="statusLight" cx="130" cy="42" r="4" fill="#4a3d1a"/>
+        </svg>
+      </div>
+      <div class="capsule capsule-y" id="yCapsule">f(x) = 0</div>
+      <div class="hazard-strip"></div>
+    </div>
+
+    <div class="prompt-line" id="promptLine">観察中... パターンを見極めろ</div>
+
+    <div class="choices" id="choicesWrap"></div>
+  </div>
+
+  <!-- END SCREEN -->
+  <div class="panel screen" id="screen-end">
+    <div class="end-score">
+      <div class="es-label">Final Score</div>
+      <div class="es-value" id="finalScore">0</div>
+      <div class="es-best" id="newBestTag"></div>
+    </div>
+    <div class="end-actions">
+      <button class="btn btn-primary" id="retryBtn">もう一度挑戦する</button>
+      <button class="btn btn-ghost" id="backBtn">スタート画面に戻る</button>
+    </div>
+  </div>
+
+  <div class="footnote">係数を見比べて、正体を暴け。</div>
+</div>
+<div class="flash-overlay" id="flashOverlay"></div>
+
+<script>
+(function(){
+'use strict';
+
+/* ============ Difficulty progression ============ */
+const STAGES = [
+  { minRound:0,  allowQuad:false, quadProb:0,    aMaxLin:2, bMaxLin:4,  aMaxQuad:2, bMaxQuad:3, cMaxQuad:6,  xRange:4 },
+  { minRound:4,  allowQuad:false, quadProb:0,    aMaxLin:3, bMaxLin:6,  aMaxQuad:2, bMaxQuad:3, cMaxQuad:6,  xRange:5 },
+  { minRound:7,  allowQuad:false, quadProb:0,    aMaxLin:5, bMaxLin:10, aMaxQuad:2, bMaxQuad:3, cMaxQuad:6,  xRange:5 },
+  { minRound:10, allowQuad:true,  quadProb:0.3,  aMaxLin:5, bMaxLin:10, aMaxQuad:2, bMaxQuad:4, cMaxQuad:8,  xRange:6 },
+  { minRound:13, allowQuad:true,  quadProb:0.5,  aMaxLin:5, bMaxLin:10, aMaxQuad:3, bMaxQuad:5, cMaxQuad:10, xRange:6 },
+];
+function getStage(roundIndex){
+  let stage = STAGES[0];
+  for(const s of STAGES){ if(roundIndex>=s.minRound) stage=s; }
+  return stage;
+}
+
+/* ============ Utility: RNG / math ============ */
+function randInt(min,max){return Math.floor(Math.random()*(max-min+1))+min;}
+function sign(x){return x<0?-1:1;}
+
+function genLinear(stage){
+  let a; do{a=randInt(-stage.aMaxLin, stage.aMaxLin);}while(a===0);
+  const b=randInt(-stage.bMaxLin, stage.bMaxLin);
+  return {type:'linear', a, b};
+}
+function genQuadratic(stage){
+  let a; do{a=randInt(-stage.aMaxQuad, stage.aMaxQuad);}while(a===0);
+  const b=randInt(-stage.bMaxQuad, stage.bMaxQuad);
+  const c=randInt(-stage.cMaxQuad, stage.cMaxQuad);
+  return {type:'quad', a, b, c};
+}
+function evalFunc(f, x){
+  return f.type==='linear' ? f.a*x+f.b : f.a*x*x+f.b*x+f.c;
+}
+function fnKey(f){
+  return f.type==='linear' ? `L:${f.a},${f.b}` : `Q:${f.a},${f.b},${f.c}`;
+}
+function term(coef, sym, first){
+  if(coef===0) return '';
+  const sg = coef<0 ? '-' : '+';
+  const absVal = Math.abs(coef);
+  const coefStr = (sym && absVal===1) ? '' : String(absVal);
+  const piece = `${coefStr}${sym}`;
+  return first ? (coef<0?`-${piece}`:piece) : ` ${sg} ${piece}`;
+}
+function formatFunc(f){
+  let s = f.type==='linear'
+    ? term(f.a,'x',true) + term(f.b,'',false)
+    : term(f.a,'x²',true) + term(f.b,'x',false) + term(f.c,'',false);
+  if(s==='') s='0';
+  return `y = ${s}`;
+}
+function perturbCoef(val, dMin, dMax, min, max, preserveSign){
+  for(let t=0;t<10;t++){
+    const delta=(randInt(0,1)?1:-1)*randInt(dMin,dMax);
+    let nv=Math.max(min,Math.min(max,val+delta));
+    if(preserveSign){
+      if(sign(nv)!==sign(val) || nv===0) continue;
+    }
+    if(nv!==val) return nv;
+  }
+  return val;
+}
+function genDistractor(correct, existingKeys, stage){
+  for(let attempt=0; attempt<80; attempt++){
+    let cand;
+    if(correct.type==='linear'){
+      let a=correct.a, b=correct.b;
+      const mode=randInt(0,2);
+      if(mode===0||mode===2) a=perturbCoef(correct.a,1,3,-stage.aMaxLin,stage.aMaxLin,true);
+      if(mode===1||mode===2) b=perturbCoef(correct.b,1,4,-stage.bMaxLin,stage.bMaxLin,false);
+      cand={type:'linear', a, b};
+    } else {
+      let a=correct.a, b=correct.b, c=correct.c;
+      const mode=randInt(0,2);
+      if(mode===0) b=perturbCoef(correct.b,1,3,-stage.bMaxQuad,stage.bMaxQuad,false);
+      else if(mode===1) c=perturbCoef(correct.c,1,4,-stage.cMaxQuad,stage.cMaxQuad,false);
+      else { a=perturbCoef(correct.a,1,2,-stage.aMaxQuad,stage.aMaxQuad,true); b=perturbCoef(correct.b,1,3,-stage.bMaxQuad,stage.bMaxQuad,false); }
+      cand={type:'quad', a, b, c};
+    }
+    const key=fnKey(cand);
+    if(key!==fnKey(correct) && !existingKeys.has(key)) return cand;
+  }
+  return null;
+}
+function genRound(roundIndex){
+  const stage = getStage(roundIndex);
+  const type = (stage.allowQuad && Math.random()<stage.quadProb) ? 'quad' : 'linear';
+  const correct = type==='linear'?genLinear(stage):genQuadratic(stage);
+  const x = randInt(-stage.xRange, stage.xRange);
+  const correctOut = evalFunc(correct, x);
+  const existingKeys = new Set([fnKey(correct)]);
+  const distractors=[];
+  let guard=0;
+  while(distractors.length<3 && guard<500){
+    guard++;
+    const d=genDistractor(correct, existingKeys, stage);
+    if(!d) continue;
+    if(evalFunc(d,x)===correctOut) continue; // must be distinguishable from the single shown pair
+    distractors.push(d); existingKeys.add(fnKey(d));
+  }
+  const options=[correct, ...distractors];
+  for(let i=options.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)); [options[i],options[j]]=[options[j],options[i]];}
+  return { correct, x, fx: correctOut, options, correctIndex: options.indexOf(correct) };
+}
+
+/* ============ Sleep / timers ============ */
+function sleep(ms){ return new Promise(res=>{ pendingTimeouts.push(setTimeout(res, ms)); }); }
+let pendingTimeouts=[];
+function clearPendingTimeouts(){ pendingTimeouts.forEach(clearTimeout); pendingTimeouts=[]; }
+
+const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const T_ENTER = reducedMotion?120:380;
+const T_PROCESS = reducedMotion?120:440;
+const T_EXIT = reducedMotion?120:380;
+
+/* ============ DOM refs ============ */
+const screens = {
+  start: document.getElementById('screen-start'),
+  game: document.getElementById('screen-game'),
+  end: document.getElementById('screen-end'),
+};
+const startBtn = document.getElementById('startBtn');
+const retryBtn = document.getElementById('retryBtn');
+const backBtn = document.getElementById('backBtn');
+
+const timeValueEl = document.getElementById('timeValue');
+const timeMetricEl = document.getElementById('timeMetric');
+const scoreMetricEl = document.getElementById('scoreMetric');
+const scoreValueEl = document.getElementById('scoreValue');
+const comboTagEl = document.getElementById('comboTag');
+const promptLineEl = document.getElementById('promptLine');
+const choicesWrap = document.getElementById('choicesWrap');
+const xCapsule = document.getElementById('xCapsule');
+const yCapsule = document.getElementById('yCapsule');
+const boxWrap = document.getElementById('boxWrap');
+const scrambleText = document.getElementById('scrambleText');
+const flashOverlay = document.getElementById('flashOverlay');
+const finalScoreEl = document.getElementById('finalScore');
+const newBestTagEl = document.getElementById('newBestTag');
+const bestScoreDisplay = document.getElementById('bestScoreDisplay');
+
+function showScreen(name){
+  Object.values(screens).forEach(s=>s.classList.remove('active'));
+  screens[name].classList.add('active');
+}
+
+/* ============ Game state ============ */
+let score = 0;
+let streak = 0;
+let timeLeft = 60;
+let timerHandle = null;
+let roundToken = 0;
+let roundIndex = -1;
+let canAnswer = false;
+let answeredThisRound = false;
+let currentRound = null;
+let gameEnded = false;
+let responseStartTime = null;
+
+function updateScoreUI(){
+  scoreValueEl.textContent = score;
+  comboTagEl.textContent = streak>=2 ? `COMBO x${streak}` : '';
+}
+function updateTimeUI(){
+  timeValueEl.textContent = timeLeft;
+  timeValueEl.classList.toggle('low', timeLeft<=10);
+}
+const TIME_MAX = 99;
+const TIME_PENALTY = 4;
+function spawnTimePop(delta){
+  const pop = document.createElement('div');
+  const isPositive = delta>=0;
+  pop.className = 'time-pop ' + (isPositive?'positive':'negative');
+  pop.textContent = isPositive ? `+${delta}s` : `${delta}s`;
+  timeMetricEl.appendChild(pop);
+  const cleanup = ()=>pop.remove();
+  pop.addEventListener('animationend', cleanup);
+  setTimeout(cleanup, 1200); // fallback in case animationend doesn't fire
+}
+function spawnScorePop(amount){
+  const pop = document.createElement('div');
+  pop.className = 'score-pop';
+  pop.textContent = `+${amount}`;
+  scoreMetricEl.appendChild(pop);
+  const cleanup = ()=>pop.remove();
+  pop.addEventListener('animationend', cleanup);
+  setTimeout(cleanup, 1200);
+}
+
+/* Speed bonus: the faster you answer after the choices appear, the more points you earn. */
+const RESPONSE_WINDOW = 5; // seconds - beyond this, no speed bonus
+const SPEED_BONUS_MAX = 10;
+function calcSpeedBonus(elapsedSeconds){
+  const ratio = Math.max(0, RESPONSE_WINDOW - elapsedSeconds) / RESPONSE_WINDOW;
+  return Math.round(ratio * SPEED_BONUS_MAX);
+}
+
+/* ============ Storage helpers ============ */
+const KEY_BEST = 'blackbox_best_score';
+
+async function getBestScore(){
+  try{
+    const r = await window.storage.get(KEY_BEST, false);
+    if(r && r.value){ const v=JSON.parse(r.value); return v.score||0; }
+  }catch(e){ /* no key yet */ }
+  return 0;
+}
+async function saveBestScore(newScore){
+  try{ await window.storage.set(KEY_BEST, JSON.stringify({score:newScore}), false); }
+  catch(e){ console.error('best score save failed', e); }
+}
+
+/* ============ Conveyor animation ============ */
+function setScramble(active){
+  if(!active){ scrambleText.textContent='----'; return; }
+  scrambleText.textContent = String(randInt(0,9))+String(randInt(0,9))+String(randInt(0,9));
+}
+
+async function playSinglePass(token, round){
+  const { x, fx } = round;
+  if(token!==roundToken) return;
+  xCapsule.textContent = `x = ${x}`;
+  xCapsule.classList.remove('enter');
+  void xCapsule.offsetWidth;
+  xCapsule.classList.add('enter');
+  await sleep(T_ENTER);
+  if(token!==roundToken) return;
+
+  boxWrap.classList.remove('idle'); boxWrap.classList.add('processing');
+  document.getElementById('needle').style.transform = 'rotate(115deg)';
+  let scrambleTimer = setInterval(()=>setScramble(true), 60);
+  await sleep(T_PROCESS);
+  clearInterval(scrambleTimer);
+  if(token!==roundToken) return;
+
+  document.getElementById('needle').style.transform = 'rotate(0deg)';
+  boxWrap.classList.remove('processing'); boxWrap.classList.add('done');
+  scrambleText.textContent = String(fx);
+  await sleep(120);
+  if(token!==roundToken) return;
+
+  yCapsule.textContent = `f(x) = ${fx}`;
+  yCapsule.classList.remove('exit');
+  void yCapsule.offsetWidth;
+  yCapsule.classList.add('exit');
+  await sleep(T_EXIT);
+  if(token!==roundToken) return;
+
+  // Reveal choices the moment the transformed number arrives
+  canAnswer = true;
+  responseStartTime = performance.now();
+  promptLineEl.textContent = 'このブラックボックスの正体は?';
+  promptLineEl.classList.add('ready');
+  choicesWrap.classList.add('reveal');
+}
+
+/* ============ Round flow ============ */
+function renderChoices(round){
+  choicesWrap.innerHTML = '';
+  const labels = ['A','B','C','D'];
+  round.options.forEach((opt, idx)=>{
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn';
+    btn.innerHTML = `<span class="badge">${labels[idx]}</span><span class="formula">${formatFunc(opt)}</span>`;
+    btn.addEventListener('click', ()=>onAnswer(idx, round, btn));
+    choicesWrap.appendChild(btn);
+  });
+}
+
+function onAnswer(idx, round, btnEl){
+  if(!canAnswer || answeredThisRound) return;
+  answeredThisRound = true;
+  const isCorrect = idx===round.correctIndex;
+
+  Array.from(choicesWrap.children).forEach((el,i)=>{
+    el.classList.add('disabled-look');
+    if(i===round.correctIndex) el.classList.add('correct');
+    if(i===idx && !isCorrect) el.classList.add('wrong');
+  });
+
+  if(isCorrect){
+    streak += 1;
+    const comboBonus = Math.min(streak,5)*2;
+    const elapsed = responseStartTime!==null ? (performance.now()-responseStartTime)/1000 : RESPONSE_WINDOW;
+    const speedBonus = calcSpeedBonus(elapsed);
+    const gained = 10 + comboBonus + speedBonus;
+    score += gained;
+    spawnScorePop(gained);
+    const timeBonus = 2 + Math.min(streak,5);
+    timeLeft = Math.min(TIME_MAX, timeLeft + timeBonus);
+    spawnTimePop(timeBonus);
+    flashOverlay.classList.add('show-correct');
+  } else {
+    streak = 0;
+    timeLeft = Math.max(0, timeLeft - TIME_PENALTY);
+    spawnTimePop(-TIME_PENALTY);
+    flashOverlay.classList.add('show-wrong');
+  }
+  updateScoreUI();
+  updateTimeUI();
+
+  setTimeout(()=>{
+    flashOverlay.classList.remove('show-correct','show-wrong');
+  }, 420);
+
+  setTimeout(()=>{
+    if(timeLeft>0){ startRound(); }
+    else { clearInterval(timerHandle); endGame(); }
+  }, 900);
+}
+
+function startRound(){
+  roundToken += 1;
+  const token = roundToken;
+  roundIndex += 1;
+  canAnswer = false;
+  answeredThisRound = false;
+  responseStartTime = null;
+  currentRound = genRound(roundIndex);
+
+  promptLineEl.textContent = '観察中... パターンを見極めろ';
+  promptLineEl.classList.remove('ready');
+  choicesWrap.classList.remove('reveal');
+  boxWrap.classList.remove('processing','done'); boxWrap.classList.add('idle');
+  xCapsule.classList.remove('enter');
+  yCapsule.classList.remove('exit');
+  scrambleText.textContent='----';
+
+  renderChoices(currentRound);
+  playSinglePass(token, currentRound);
+}
+
+/* ============ Game lifecycle ============ */
+async function startGame(){
+  score = 0; streak = 0; timeLeft = 60; roundIndex = -1; gameEnded = false;
+  updateScoreUI(); updateTimeUI();
+  showScreen('game');
+  startRound();
+  timerHandle = setInterval(()=>{
+    timeLeft -= 1;
+    if(timeLeft<0) timeLeft = 0;
+    updateTimeUI();
+    if(timeLeft<=0){
+      clearInterval(timerHandle);
+      endGame();
+    }
+  }, 1000);
+}
+
+async function endGame(){
+  if(gameEnded) return;
+  gameEnded = true;
+  clearInterval(timerHandle);
+  roundToken += 1; // invalidate any running loop
+  clearPendingTimeouts();
+  choicesWrap.classList.remove('reveal');
+
+  finalScoreEl.textContent = score;
+  const best = await getBestScore();
+  if(score > best){
+    await saveBestScore(score);
+    newBestTagEl.textContent = '自己ベスト更新!';
+  } else {
+    newBestTagEl.textContent = `自己ベスト: ${best} pt`;
+  }
+
+  showScreen('end');
+}
+
+/* ============ Events ============ */
+startBtn.addEventListener('click', startGame);
+retryBtn.addEventListener('click', startGame);
+backBtn.addEventListener('click', async ()=>{
+  showScreen('start');
+  const best = await getBestScore();
+  bestScoreDisplay.textContent = best>0? `${best} pt` : '--';
+});
+
+/* ============ Init ============ */
+(async function init(){
+  boxWrap.classList.add('idle');
+  const best = await getBestScore();
+  bestScoreDisplay.textContent = best>0? `${best} pt` : '--';
+})();
+
+})();
+</script>
+</body>
+</html>
